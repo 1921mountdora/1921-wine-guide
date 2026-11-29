@@ -559,8 +559,16 @@ const money = n => '$' + Number(n).toLocaleString('en-US');
 const LISTS = {btg:['By the Glass','Glass / bottle'], bottle:['Bottle List','Bottle']};
 const COLOR_ORDER = {sparkling:0, white:1, rose:2, red:3};
 
-function hay(w){ return [w.bin, w.origin||'', w.vnote||'', w.name, w.grape, w.region, w.vin, w.story, w.wine, w.place, w.people, (w.pairs||[]).join(' '), w.glassware||'', w.format||''].join(' ').toLowerCase(); }
-function hl(t){ if(!state.q) return esc(t); const q = state.q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); return esc(t).replace(new RegExp('('+q+')','ig'),'<mark>$1</mark>'); }
+// fold(): lowercase + strip accents, so "verite" finds "Vérité" and "mordoree" finds "Mordorée".
+const fold = s => String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[’‘]/g,"'").toLowerCase();
+function hay(w){ return fold([w.bin, w.origin||'', w.vnote||'', w.name, w.grape, w.region, w.vin, w.story, w.wine, w.place, w.people, (w.pairs||[]).join(' '), w.glassware||'', w.format||''].join(' ')); }
+// Highlight accent-insensitively: build a regex where each query letter also matches its accented forms.
+function hl(t){
+  if(!state.q) return esc(t);
+  const ACC = {a:'aàáâãäå',c:'cç',e:'eèéêë',i:'iìíîï',n:'nñ',o:'oòóôõö',u:'uùúûü',y:'yýÿ',"'":"'’‘"};
+  const q = fold(state.q).split('').map(ch => { const set = ACC[ch]; return set ? '['+set+set.toUpperCase()+']' : ch.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }).join('');
+  try { return esc(t).replace(new RegExp('('+q+')','ig'),'<mark>$1</mark>'); } catch(e){ return esc(t); }
+}
 function priceOf(w){
   const m = v => (v===''||v==null||Number(v)===0) ? '' : money(v);
   if (w.list==='btg') return [m(w.glass), m(w.bottle)].filter(Boolean).join(' / ');
@@ -573,7 +581,7 @@ function matches(w){
   if (c==='btg'){ if (w.list!=='btg' && w.list!=='hh') return false; }
   else if (c==='bottle'){ if (w.list!=='bottle') return false; }
   else if (c!=='all' && w.color!==c) return false;
-  if (state.q && !hay(w).includes(state.q.toLowerCase())) return false;
+  if (state.q && !hay(w).includes(fold(state.q))) return false;
   return true;
 }
 function card(w, i, pre){
@@ -635,7 +643,13 @@ function render(){
 
 $('#chips').innerHTML = CHIPS.map(c => '<button class="chip" data-k="'+c.k+'">'+c.label+'</button>').join('');
 $('#chips').addEventListener('click', e => { const b=e.target.closest('.chip'); if(!b) return; state.chip=b.dataset.k; try{localStorage.setItem('wg_state',JSON.stringify({chip:state.chip}))}catch(e){} render(); });
-$('#q').addEventListener('input', e => { state.q=e.target.value.trim(); render(); });
+// Typing a search always searches the whole list: jump the chip back to All so a remembered
+// "By the Glass" / "Bottles" chip can't silently hide matches.
+$('#q').addEventListener('input', e => {
+  state.q=e.target.value.trim();
+  if (state.q && state.chip!=='all'){ state.chip='all'; try{localStorage.setItem('wg_state',JSON.stringify({chip:'all'}))}catch(e){} }
+  render();
+});
 $('#clear').addEventListener('click', () => { $('#q').value=''; state.q=''; render(); $('#q').focus(); });
 $('#list').addEventListener('click', e => {
   const h = e.target.closest('.cardhead'); if(!h) return;
