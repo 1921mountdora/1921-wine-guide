@@ -551,7 +551,11 @@ const CHIPS = [
   {k:'geek', label:'Geeky'}
 ];
 const state = {chip:'all', q:'', dish:'', open:new Set()};
+// Deep link: ?q=santa%20duc opens the guide already searched, with the matching cards open (used by the staff lineup page).
+{ const dq = new URLSearchParams(location.search).get('q');
+  if (dq){ state.q = dq.trim(); state.deep = true; } }
 try{ const s = JSON.parse(localStorage.getItem('wg_state')||'{}'); if(s.chip) state.chip=s.chip; }catch(e){}
+if (state.deep) state.chip='all';   // a deep link searches the whole list
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s??'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -638,6 +642,9 @@ function render(){
   $('#list').innerHTML = out.join('') || '<div class="empty">No wines match. Try another search.</div>';
   $('#status').innerHTML = n + ' of ' + WINES.length + ' wines' + (SOURCE==='live'?' · live from the sheet':'');
   $('#clear').hidden = !state.q;
+  if (state.deep && state.q && n && n <= 3) document.querySelectorAll('#list .cardhead').forEach(h => {
+    const c = document.getElementById(h.dataset.id); if (!c) return;
+    state.open.add(h.dataset.id); c.classList.add('open'); h.setAttribute('aria-expanded', true); });
   document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.k===state.chip));
 }
 
@@ -646,11 +653,11 @@ $('#chips').addEventListener('click', e => { const b=e.target.closest('.chip'); 
 // Typing a search always searches the whole list: jump the chip back to All so a remembered
 // "By the Glass" / "Bottles" chip can't silently hide matches.
 $('#q').addEventListener('input', e => {
-  state.q=e.target.value.trim();
+  state.deep=false; state.q=e.target.value.trim();
   if (state.q && state.chip!=='all'){ state.chip='all'; try{localStorage.setItem('wg_state',JSON.stringify({chip:'all'}))}catch(e){} }
   render();
 });
-$('#clear').addEventListener('click', () => { $('#q').value=''; state.q=''; render(); $('#q').focus(); });
+$('#clear').addEventListener('click', () => { state.deep=false; $('#q').value=''; state.q=''; render(); $('#q').focus(); });
 $('#list').addEventListener('click', e => {
   const h = e.target.closest('.cardhead'); if(!h) return;
   const id=h.dataset.id; state.open.has(id)?state.open.delete(id):state.open.add(id);
@@ -697,6 +704,7 @@ $('#qwrap').addEventListener('click', e => {
   $('#after').innerHTML='<div class="verdict '+(ok?'ok':'no')+'">'+(ok?'Correct. ':'The answer is <b>'+esc(q.answer)+'</b>. ')+esc(q.why)+'</div>'+
     '<button class="qbtn" id="next">'+(qi+1<Q.length?'Next question':'See score')+'</button>';
 });
+if (state.q) $('#q').value = state.q;
 render();
 loadFeed();
 </script>
